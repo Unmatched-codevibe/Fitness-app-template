@@ -88,6 +88,7 @@ private fun TrackMFitApp() {
     var fibre by remember { mutableDoubleStateOf(0.0) }
     var calories by remember { mutableIntStateOf(0) }
     var distance by remember { mutableDoubleStateOf(0.0) }
+    var distanceBurn by remember { mutableDoubleStateOf(0.0) }
     var activity by remember { mutableStateOf("Run") }
     var seconds by remember { mutableIntStateOf(0) }
     var running by remember { mutableStateOf(false) }
@@ -117,16 +118,16 @@ private fun TrackMFitApp() {
         Scaffold(containerColor = Ink, bottomBar = { NavBar(page) { page = it } }) { padding ->
             Column(Modifier.fillMaxSize().padding(padding).background(Ink)) {
                 when (page) {
-                    "Home" -> HomePage(protein, fibre, calories, distance, steps, progress, connected, providerReady) {
+                    "Home" -> HomePage(protein, fibre, calories, distance, steps, progress, connected, providerReady, { page = it }) {
                         if (providerReady) healthLauncher.launch(permissions)
                     }
-                    "Move" -> MovePage(reps, { reps = it }, activity, { activity = it }, distance, { newDistance -> distance = newDistance; calories = (newDistance * if (activity == "Cycle") 32 else 60).toInt() }, calories, { calories = it }, seconds, { seconds = it }, running, { running = it })
+                    "Move" -> MovePage(reps, { reps = it }, activity, { activity = it }, distance, { newDistance -> distanceBurn = (distanceBurn + (newDistance - distance) * if (activity == "Cycle") 32 else 60).coerceAtLeast(0.0); distance = newDistance }, distanceBurn.toInt() + reps, seconds, { seconds = it }, running, { running = it })
                     "Food" -> FoodPage(query, { query = it }, protein, fibre, { food, grams ->
                         protein += food.protein * grams / 100.0
                         fibre += food.fibre * grams / 100.0
                         calories += (food.kcal * grams / 100.0).toInt()
                     })
-                    else -> HomePage(protein, fibre, calories, distance, steps, progress, connected, providerReady) { if (providerReady) healthLauncher.launch(permissions) }
+                    else -> HomePage(protein, fibre, calories, distance, steps, progress, connected, providerReady, { page = it }) { if (providerReady) healthLauncher.launch(permissions) }
                 }
             }
         }
@@ -140,7 +141,7 @@ private fun TrackMFitApp() {
     }
 }
 
-@Composable private fun HomePage(protein: Double, fibre: Double, calories: Int, distance: Double, steps: Long, progress: Float, connected: Boolean, providerReady: Boolean, connect: () -> Unit) {
+@Composable private fun HomePage(protein: Double, fibre: Double, calories: Int, distance: Double, steps: Long, progress: Float, connected: Boolean, providerReady: Boolean, open: (String) -> Unit, connect: () -> Unit) {
     Header("Track M'Fit", "Your day, moving.")
     LazyColumn(contentPadding = PaddingValues(horizontal = 18.dp, vertical = 2.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
         item {
@@ -176,12 +177,12 @@ private fun TrackMFitApp() {
             }
         }
         item { Text("Quick start", color = White, fontWeight = FontWeight.Bold, fontSize = 19.sp, modifier = Modifier.padding(start = 3.dp, top = 2.dp)) }
-        item { Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) { QuickTile("Workout", "Reps + timer", Icons.Default.FitnessCenter, Modifier.weight(1f)); QuickTile("Nutrition", "Indian food log", Icons.Default.Restaurant, Modifier.weight(1f)) } }
+        item { Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) { QuickTile("Workout", "Reps + timer", Icons.Default.FitnessCenter, Modifier.weight(1f).clickable { open("Move") }); QuickTile("Nutrition", "Indian food log", Icons.Default.Restaurant, Modifier.weight(1f).clickable { open("Food") }) } }
         item { Text("Nutrition values are estimates. Dry grain and cooked serving weights differ.", color = Muted, fontSize = 11.sp, modifier = Modifier.padding(vertical = 7.dp)) }
     }
 }
 
-@Composable private fun MovePage(reps: Int, setReps: (Int) -> Unit, activity: String, setActivity: (String) -> Unit, distance: Double, setDistance: (Double) -> Unit, calories: Int, setCalories: (Int) -> Unit, seconds: Int, setSeconds: (Int) -> Unit, running: Boolean, setRunning: (Boolean) -> Unit) {
+@Composable private fun MovePage(reps: Int, setReps: (Int) -> Unit, activity: String, setActivity: (String) -> Unit, distance: Double, setDistance: (Double) -> Unit, calories: Int, seconds: Int, setSeconds: (Int) -> Unit, running: Boolean, setRunning: (Boolean) -> Unit) {
     Header("Training", "Get it done.")
     val context = androidx.compose.ui.platform.LocalContext.current
     var gpsTracking by remember { mutableStateOf(false) }
@@ -211,7 +212,7 @@ private fun TrackMFitApp() {
         if (gpsTracking && (ContextCompat.checkSelfPermission(context, Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED || ContextCompat.checkSelfPermission(context, Manifest.permission.ACCESS_COARSE_LOCATION) == PackageManager.PERMISSION_GRANTED)) {
             runCatching { locationManager.requestLocationUpdates(LocationManager.GPS_PROVIDER, 1000L, 1f, listener, Looper.getMainLooper()) }
         }
-        onDispose { runCatching { locationManager.removeUpdates(listener) } }
+        onDispose { runCatching { locationManager.removeUpdates(listener) }; lastLocation = null }
     }
     Column(Modifier.fillMaxSize().padding(horizontal = 18.dp).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(13.dp)) {
         CardBox(Modifier.fillMaxWidth()) {
@@ -257,7 +258,7 @@ private fun TrackMFitApp() {
             Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(top = 2.dp)) {
                 Text("$reps", fontSize = 40.sp, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
                 OutlinedButton(onClick = { setReps((reps - 1).coerceAtLeast(0)) }) { Text("−", fontSize = 18.sp) }
-                Spacer(Modifier.width(8.dp)); Button(onClick = { setReps(reps + 1); setCalories(calories + 1) }, colors = ButtonDefaults.buttonColors(containerColor = Green, contentColor = Ink)) { Text("+ REP", fontWeight = FontWeight.Bold) }
+                Spacer(Modifier.width(8.dp)); Button(onClick = { setReps(reps + 1) }, colors = ButtonDefaults.buttonColors(containerColor = Green, contentColor = Ink)) { Text("+ REP", fontWeight = FontWeight.Bold) }
             }
         }
     }
